@@ -1,0 +1,99 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ "**" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Capacitor and build web assets
+        run: |
+          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          mkdir -p www
+          if [ ! -f www/index.html ]; then
+            echo "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Ace 99 percentile CAT</title></head><body><h1>Ace 99 percentile CAT</h1></body></html>" > www/index.html
+          fi
+
+      - name: Initialize Android project if missing
+        run: |
+          if [ ! -d android ]; then
+            npx cap init "Ace 99 percentile CAT" "com.bunnyboss.acecattracker" --web-dir=www
+            npx cap add android
+          else
+            npx cap sync android
+          fi
+
+      - name: Generate launcher icons from www/icon.png
+        run: |
+          python3 - <<'EOF'
+          import os, struct, zlib
+
+          def make_png(w, h, rgba):
+              def chunk(tag, data):
+                  return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
+              raw = b"".join(b"\x00" + rgba for _ in range(h))
+              return (
+                  b"\x89PNG\r\n\x1a\n"
+                  + chunk(b"IHDR", struct.pack("!IIBBBBB", w, h, 8, 6, 0, 0, 0))
+                  + chunk(b"IDAT", zlib.compress(raw, 9))
+                  + chunk(b"IEND", b"")
+              )
+
+          src = "www/icon.png"
+          try:
+              from PIL import Image
+              if os.path.exists(src):
+                  img = Image.open(src).convert("RGBA")
+              else:
+                  img = Image.new("RGBA", (1024, 1024), (24, 24, 27, 255))
+              sizes = {
+                  "mipmap-mdpi": 48,
+                  "mipmap-hdpi": 72,
+                  "mipmap-xhdpi": 96,
+                  "mipmap-xxhdpi": 144,
+                  "mipmap-xxxhdpi": 192,
+              }
+              res_root = "android/app/src/main/res"
+              for folder, px in sizes.items():
+                  out_dir = os.path.join(res_root, folder)
+                  os.makedirs(out_dir, exist_ok=True)
+                  resized = img.resize((px, px), Image.Resampling.LANCZOS)
+                  resized.save(os.path.join(out_dir, "ic_launcher.png"))
+                  resized.save(os.path.join(out_dir, "ic_launcher_round.png"))
+                  resized.save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+          except Exception as e:
+              print("Icon fallback:", e)
+          EOF
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ace-cat-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

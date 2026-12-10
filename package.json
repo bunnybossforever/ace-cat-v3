@@ -1,0 +1,14 @@
+{
+  "name": "ace-99-percentile-cat",
+  "version": "3.0.0",
+  "description": "Ace 99 percentile CAT - Apple iOS inspired study tracker for OnePlus 11R with Home, Analytics, Error Log, and Gemini AI tabs",
+  "main": "www/index.html",
+  "scripts": {
+    "build": "echo 'Static web assets ready in www/'"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/cli": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  }
+}
